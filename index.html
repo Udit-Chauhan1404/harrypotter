@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Pensieve</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   TOKENS
+   ============================================================ */
+:root{
+  --void:#07070d;
+  --stone-900:#0d0e17;
+  --stone-800:#14141f;
+  --stone-700:#1c1c2b;
+  --stone-600:#272738;
+  --parchment:#e9dcbe;
+  --parchment-dim:#cdbf9c;
+  --ink:#181009;
+  --gold:#c6a35d;
+  --gold-bright:#e8c882;
+  --silver:#b6c2d1;
+  --silver-dim:#7c8898;
+  --magic-blue:#4b6a99;
+  --glow-cyan:#8fd8d2;
+  --blood:#7a3b3b;
+  --shadow-deep: 0 30px 80px rgba(0,0,0,0.65);
+  --font-display:'Cinzel', serif;
+  --font-body:'Cormorant Garamond', serif;
+  --font-ui:'Inter', sans-serif;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--void);
+  color:var(--parchment);
+  font-family:var(--font-body);
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--gold); color:var(--ink);}
+::-webkit-scrollbar{width:10px;}
+::-webkit-scrollbar-track{background:var(--stone-900);}
+::-webkit-scrollbar-thumb{background:var(--stone-600); border-radius:6px; border:2px solid var(--stone-900);}
+a{color:inherit;}
+button{font-family:inherit; cursor:pointer;}
+:focus-visible{outline:2px solid var(--glow-cyan); outline-offset:3px; border-radius:4px;}
+@media (prefers-reduced-motion: reduce){
+  *{animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.001ms !important;}
+}
+
+/* ============================================================
+   AMBIENT LAYERS (shared: fog, stars, dust, particles)
+   ============================================================ */
+.stars{position:absolute; inset:0; pointer-events:none; overflow:hidden;}
+.stars span{
+  position:absolute; width:2px; height:2px; background:var(--silver);
+  border-radius:50%; opacity:.6; animation:twinkle 4s ease-in-out infinite;
+}
+@keyframes twinkle{0%,100%{opacity:.15; transform:scale(1);} 50%{opacity:.9; transform:scale(1.6);}}
+
+.fog-layer{position:absolute; inset:-20% -20%; pointer-events:none; opacity:.5;
+  background:
+    radial-gradient(ellipse 60% 30% at 20% 80%, rgba(180,190,210,.10), transparent 60%),
+    radial-gradient(ellipse 50% 25% at 75% 90%, rgba(180,190,210,.08), transparent 60%);
+  animation:fogDrift 30s ease-in-out infinite alternate;
+}
+@keyframes fogDrift{0%{transform:translateX(-4%) translateY(0);} 100%{transform:translateX(4%) translateY(-2%);}}
+
+.dust{position:absolute; inset:0; pointer-events:none; overflow:hidden;}
+.dust span{
+  position:absolute; bottom:-10px; width:3px; height:3px; border-radius:50%;
+  background:var(--gold-bright); box-shadow:0 0 6px 2px rgba(230,200,130,.6);
+  opacity:0; animation:motePlay 9s linear infinite;
+}
+@keyframes motePlay{
+  0%{opacity:0; transform:translateY(0) translateX(0);}
+  10%{opacity:.8;}
+  90%{opacity:.5;}
+  100%{opacity:0; transform:translateY(-110vh) translateX(30px);}
+}
+
+.candle{position:absolute; width:6px; height:14px; border-radius:50% 50% 40% 40%;
+  background:linear-gradient(to top, #ffb347, var(--gold-bright) 55%, #fff3d0);
+  filter:blur(.3px); box-shadow:0 0 14px 5px rgba(255,190,90,.55), 0 0 34px 14px rgba(255,150,60,.18);
+  animation:flicker 2.4s ease-in-out infinite;
+  transform-origin:bottom center;
+}
+@keyframes flicker{
+  0%,100%{transform:scaleY(1) translateX(0) rotate(0deg); opacity:1;}
+  20%{transform:scaleY(1.08) translateX(1px) rotate(1deg); opacity:.92;}
+  45%{transform:scaleY(.94) translateX(-1px) rotate(-1.5deg); opacity:1;}
+  70%{transform:scaleY(1.05) translateX(1px) rotate(1deg); opacity:.88;}
+}
+.candle::before{content:''; position:absolute; left:-4px; right:-4px; bottom:-3px; height:16px; top:auto;
+  background:linear-gradient(#6b4a2a,#3a2a18); border-radius:2px 2px 0 0;
+}
+.candle-holder{position:absolute; width:1px; height:60px; background:linear-gradient(transparent, rgba(120,120,140,.25));}
+
+/* ============================================================
+   LOADING SCREEN
+   ============================================================ */
+#loading{
+  position:fixed; inset:0; z-index:900; background:var(--void);
+  display:flex; align-items:center; justify-content:center; flex-direction:column;
+  transition:opacity 1.1s ease, visibility 1.1s ease;
+}
+#loading.hidden{opacity:0; visibility:hidden; pointer-events:none;}
+.hat-glyph{
+  width:120px; height:120px; margin-bottom:28px; position:relative;
+  animation:hatSway 3.5s ease-in-out infinite;
+}
+@keyframes hatSway{0%,100%{transform:rotate(-2deg);} 50%{transform:rotate(2deg);}}
+.hat-glyph svg{width:100%; height:100%; filter:drop-shadow(0 0 18px rgba(198,163,93,.35));}
+.load-text{font-family:var(--font-display); letter-spacing:.08em; font-size:1.15rem; color:var(--parchment-dim); text-align:center; min-height:2.6em;}
+.load-text .cursor{opacity:0; animation:blink 1s step-end infinite;}
+@keyframes blink{50%{opacity:1;}}
+.load-bar{width:220px; height:1px; background:var(--stone-600); margin-top:26px; position:relative; overflow:hidden;}
+.load-bar::after{content:''; position:absolute; inset:0; width:40%; background:linear-gradient(90deg, transparent, var(--gold), transparent);
+  animation:loadSweep 1.6s ease-in-out infinite;}
+@keyframes loadSweep{0%{transform:translateX(-120%);} 100%{transform:translateX(340%);}}
+
+/* ============================================================
+   LANDING PAGE
+   ============================================================ */
+#landing{position:relative; min-height:100vh; overflow:hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 15%, rgba(70,90,130,.18), transparent 60%),
+    linear-gradient(180deg, #0a0c16 0%, #05060a 55%, #030304 100%);
+  display:flex; flex-direction:column; opacity:0; transition:opacity 1.4s ease;
+}
+#landing.show{opacity:1;}
+.moon{position:absolute; top:8%; right:14%; width:110px; height:110px; border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #fdf6e3, #d8cda4 60%, #b9ac82 100%);
+  box-shadow:0 0 60px 20px rgba(230,220,180,.25), 0 0 140px 60px rgba(180,170,140,.08);
+  opacity:.9;
+}
+.castle{position:absolute; bottom:0; left:0; right:0; height:46%;
+  background:linear-gradient(180deg, transparent, rgba(3,4,8,.4)), 
+  url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300'><g fill='%230a0b12'><rect x='0' y='120' width='1200' height='180'/><rect x='60' y='60' width='70' height='240'/><polygon points='95,20 60,60 130,60'/><rect x='220' y='20' width='55' height='280'/><polygon points='247,-20 220,20 275,20'/><rect x='340' y='90' width='90' height='210'/><rect x='500' y='40' width='50' height='260'/><polygon points='525,0 500,40 550,40'/><rect x='620' y='75' width='120' height='225'/><rect x='800' y='30' width='60' height='270'/><polygon points='830,-10 800,30 860,30'/><rect x='930' y='95' width='80' height='205'/><rect x='1060' y='55' width='55' height='245'/><polygon points='1087,15 1060,55 1115,55'/></g><g fill='%23e6c882' opacity='0.55'><rect x='85' y='120' width='8' height='12'/><rect x='250' y='90' width='8' height='12'/><rect x='365' y='150' width='8' height='12'/><rect x='400' y='190' width='8' height='12'/><rect x='650' y='140' width='8' height='12'/><rect x='690' y='180' width='8' height='12'/><rect x='825' y='110' width='8' height='12'/><rect x='955' y='160' width='8' height='12'/><rect x='1080' y='130' width='8' height='12'/></g></svg>") repeat-x bottom / 1200px 100%;
+}
+.owl{position:absolute; width:26px; height:14px; opacity:.65; animation:owlFly 22s linear infinite;}
+.owl svg{width:100%; height:100%; filter:drop-shadow(0 0 4px rgba(0,0,0,.5));}
+@keyframes owlFly{
+  0%{transform:translate(-8vw, 40vh) scale(.8);}
+  50%{transform:translate(55vw, 10vh) scale(1.1);}
+  100%{transform:translate(115vw, 30vh) scale(.9);}
+}
+.hero-inner{position:relative; z-index:5; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:0 24px;}
+.eyebrow{font-family:var(--font-ui); letter-spacing:.3em; text-transform:uppercase; font-size:.7rem; color:var(--silver-dim); margin-bottom:18px; opacity:0;}
+.pensieve-hero{width:150px; height:90px; position:relative; margin-bottom:6px; opacity:0;}
+.pensieve-basin{position:absolute; bottom:0; left:0; right:0; height:60%; border-radius:0 0 60px 60px / 0 0 30px 30px;
+  background:linear-gradient(180deg,#3a3020,#1c1710); border:2px solid #4a3d24; border-top:none;
+  box-shadow:inset 0 8px 20px rgba(0,0,0,.6), 0 20px 40px rgba(0,0,0,.5);}
+.pensieve-basin::before{content:''; position:absolute; top:-6px; left:-8px; right:-8px; height:14px; border-radius:50%;
+  background:linear-gradient(90deg, #6b5a34, #8a7448, #6b5a34); }
+.pensieve-swirl{position:absolute; top:2px; left:6px; right:6px; height:46px; border-radius:50%; overflow:hidden;
+  background:radial-gradient(circle at 50% 40%, rgba(200,220,255,.5), rgba(90,120,170,.35) 55%, rgba(30,40,60,.5) 100%);
+  box-shadow:0 0 30px 8px rgba(140,180,230,.35), inset 0 0 20px rgba(255,255,255,.2);
+}
+.pensieve-swirl::after{content:''; position:absolute; inset:-40%;
+  background:conic-gradient(from 0deg, transparent, rgba(255,255,255,.35), transparent 40%, rgba(150,190,240,.3), transparent 70%);
+  animation:swirl 7s linear infinite;
+}
+@keyframes swirl{to{transform:rotate(360deg);}}
+h1.title{font-family:var(--font-display); font-weight:700; font-size:clamp(2.6rem, 7vw, 5.2rem); letter-spacing:.03em;
+  background:linear-gradient(180deg, #f4e6c1, var(--gold) 55%, #a9832f);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  text-shadow:0 0 50px rgba(198,163,93,.25); margin:0; opacity:0;}
+.subtitle{font-family:var(--font-body); font-style:italic; font-size:clamp(1.05rem, 2vw, 1.4rem); color:var(--silver);
+  margin:14px 0 40px; opacity:0; max-width:520px;}
+.subtitle b{color:var(--gold-bright); font-style:normal; font-weight:600;}
+.cta-row{display:flex; gap:18px; opacity:0; flex-wrap:wrap; justify-content:center;}
+.btn{
+  font-family:var(--font-ui); font-size:.85rem; letter-spacing:.06em; text-transform:uppercase;
+  padding:15px 32px; border-radius:3px; border:1px solid var(--gold); background:transparent; color:var(--gold-bright);
+  position:relative; overflow:hidden; transition:transform .25s ease, box-shadow .25s ease, color .25s ease;
+}
+.btn::before{content:''; position:absolute; inset:0; background:linear-gradient(90deg, transparent, rgba(230,200,130,.35), transparent);
+  transform:translateX(-120%); transition:transform .6s ease;}
+.btn:hover::before{transform:translateX(120%);}
+.btn:hover{transform:translateY(-2px); box-shadow:0 8px 26px rgba(198,163,93,.25);}
+.btn.solid{background:linear-gradient(180deg, var(--gold-bright), var(--gold)); color:#241a08; border-color:transparent; font-weight:600;}
+.btn.solid:hover{box-shadow:0 10px 32px rgba(198,163,93,.4);}
+
+.reveal{opacity:0; transform:translateY(18px); transition:opacity 1.1s ease, transform 1.1s ease;}
+.reveal.on{opacity:1; transform:translateY(0);}
+
+.toggle-row{position:absolute; top:22px; right:26px; z-index:6; display:flex; gap:10px;}
+.pill-toggle{
+  width:38px; height:38px; border-radius:50%; border:1px solid rgba(198,163,93,.35);
+  background:rgba(20,20,31,.55); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center;
+  color:var(--gold-bright); transition:box-shadow .3s ease, transform .3s ease;
+}
+.pill-toggle:hover{box-shadow:0 0 16px rgba(198,163,93,.4); transform:scale(1.06);}
+.pill-toggle.off{color:var(--silver-dim); border-color:rgba(120,130,150,.3);}
+.pill-toggle svg{width:16px; height:16px;}
+
+.scroll-hint{position:absolute; bottom:22px; left:50%; transform:translateX(-50%); z-index:5; font-family:var(--font-ui);
+  font-size:.65rem; letter-spacing:.25em; text-transform:uppercase; color:var(--silver-dim); opacity:.65;
+  display:flex; flex-direction:column; align-items:center; gap:8px;}
+.scroll-hint .line{width:1px; height:26px; background:linear-gradient(var(--gold), transparent); animation:scrollLine 2s ease-in-out infinite;}
+@keyframes scrollLine{0%,100%{opacity:.3;}50%{opacity:1;}}
+
+/* ============================================================
+   APP SHELL
+   ============================================================ */
+#app{position:relative; min-height:100vh; display:none; background:
+  radial-gradient(ellipse 70% 50% at 15% 0%, rgba(70,90,130,.10), transparent 60%),
+  linear-gradient(160deg,#0b0c14,#07070d 60%);}
+#app.show{display:flex;}
+
+.sidebar{
+  width:264px; flex-shrink:0; min-height:100vh; background:linear-gradient(180deg, #14131c, #0d0c13);
+  border-right:1px solid rgba(198,163,93,.14); padding:26px 16px; display:flex; flex-direction:column;
+  position:relative; overflow:hidden;
+}
+.sidebar::before{content:''; position:absolute; inset:0; opacity:.06; pointer-events:none;
+  background-image:repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 34px);}
+.brand{display:flex; align-items:center; gap:12px; padding:6px 10px 24px; border-bottom:1px solid rgba(198,163,93,.12); margin-bottom:18px;}
+.brand-mark{width:34px; height:34px;}
+.brand-name{font-family:var(--font-display); font-size:1.05rem; color:var(--gold-bright); letter-spacing:.04em;}
+.brand-sub{font-family:var(--font-ui); font-size:.62rem; letter-spacing:.14em; color:var(--silver-dim); text-transform:uppercase; margin-top:1px;}
+
+.nav-section{margin-bottom:6px;}
+.nav-label{font-family:var(--font-ui); font-size:.62rem; letter-spacing:.16em; text-transform:uppercase; color:var(--silver-dim); padding:14px 12px 8px;}
+.nav-item{
+  display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:8px; margin:2px 4px;
+  font-family:var(--font-ui); font-size:.88rem; color:var(--parchment-dim); position:relative; transition:background .25s ease, color .25s ease, transform .2s ease;
+}
+.nav-item svg{width:17px; height:17px; flex-shrink:0; opacity:.8;}
+.nav-item .count{margin-left:auto; font-size:.7rem; color:var(--silver-dim); font-family:var(--font-ui);}
+.nav-item:hover{background:rgba(198,163,93,.07); color:var(--parchment); transform:translateX(2px);}
+.nav-item.active{background:linear-gradient(90deg, rgba(198,163,93,.16), rgba(198,163,93,.02)); color:var(--gold-bright);
+  box-shadow:inset 0 0 0 1px rgba(198,163,93,.18);}
+.nav-item.active svg{opacity:1; filter:drop-shadow(0 0 4px rgba(198,163,93,.5));}
+
+.sidebar-footer{margin-top:auto; padding-top:16px; border-top:1px solid rgba(198,163,93,.12);}
+.wizard-card{display:flex; align-items:center; gap:10px; padding:10px; border-radius:10px; background:rgba(198,163,93,.05);}
+.wizard-avatar{width:36px; height:36px; border-radius:50%; background:conic-gradient(from 40deg, var(--gold), #7a5f2a, var(--gold-bright)); flex-shrink:0;
+  box-shadow:0 0 0 2px var(--stone-800), 0 0 10px rgba(198,163,93,.4);}
+.wizard-name{font-size:.82rem; color:var(--parchment);}
+.wizard-house{font-size:.68rem; color:var(--silver-dim); font-family:var(--font-ui);}
+
+.main{flex:1; min-height:100vh; display:flex; flex-direction:column; position:relative;}
+.topbar{display:flex; align-items:center; gap:16px; padding:20px 32px; border-bottom:1px solid rgba(198,163,93,.1);
+  background:rgba(10,10,16,.5); backdrop-filter:blur(10px); position:sticky; top:0; z-index:20;}
+.topbar h2{font-family:var(--font-display); font-weight:600; font-size:1.3rem; color:var(--parchment); margin:0; letter-spacing:.02em;}
+.topbar .breadcrumb{font-family:var(--font-ui); font-size:.72rem; color:var(--silver-dim); letter-spacing:.08em; text-transform:uppercase;}
+.accio-trigger{
+  margin-left:auto; display:flex; align-items:center; gap:10px; padding:9px 16px; border-radius:22px;
+  border:1px solid rgba(198,163,93,.25); background:rgba(198,163,93,.04); color:var(--silver);
+  font-family:var(--font-ui); font-size:.8rem; transition:box-shadow .25s ease, border-color .25s ease;
+}
+.accio-trigger:hover{box-shadow:0 0 14px rgba(198,163,93,.25); border-color:var(--gold);}
+.accio-trigger kbd{font-size:.68rem; color:var(--silver-dim); border:1px solid var(--stone-600); padding:1px 6px; border-radius:4px;}
+.icon-btn{width:38px; height:38px; border-radius:50%; border:1px solid rgba(198,163,93,.18); background:rgba(255,255,255,.02);
+  display:flex; align-items:center; justify-content:center; color:var(--silver); transition:all .25s ease;}
+.icon-btn:hover{border-color:var(--gold); color:var(--gold-bright); box-shadow:0 0 12px rgba(198,163,93,.25);}
+.icon-btn svg{width:17px; height:17px;}
+
+.view{padding:32px; flex:1; display:none;}
+.view.active{display:block; animation:viewIn .5s ease both;}
+@keyframes viewIn{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);}}
+
+/* ---- Memories grid (parchment cards) ---- */
+.grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:20px;}
+.parchment-card{
+  position:relative; padding:20px 20px 18px; border-radius:6px;
+  background:linear-gradient(160deg, #efe3c6, #e2d3ac 60%, #d8c69a);
+  color:var(--ink); box-shadow:0 14px 30px rgba(0,0,0,.4), inset 0 0 40px rgba(120,90,40,.08);
+  transition:transform .3s ease, box-shadow .3s ease; cursor:pointer; border:1px solid rgba(90,70,30,.25);
+}
+.parchment-card::before{content:''; position:absolute; inset:0; border-radius:6px; opacity:.5; mix-blend-mode:multiply; pointer-events:none;
+  background:radial-gradient(circle at 20% 15%, rgba(120,90,40,.12), transparent 40%), radial-gradient(circle at 85% 80%, rgba(120,90,40,.14), transparent 45%);}
+.parchment-card:hover{transform:translateY(-6px) rotate(-.4deg); box-shadow:0 22px 44px rgba(0,0,0,.5), 0 0 0 1px rgba(198,163,93,.4);}
+.parchment-card h3{font-family:var(--font-display); font-size:1.02rem; margin:0 0 8px; color:#241a08;}
+.parchment-card p{font-family:var(--font-body); font-size:.95rem; line-height:1.5; margin:0 0 14px; color:#3a2e18;}
+.card-meta{display:flex; align-items:center; justify-content:space-between; font-family:var(--font-ui); font-size:.68rem; color:#6b5a34; letter-spacing:.05em;}
+.tag{display:inline-block; padding:3px 9px; border-radius:20px; background:rgba(90,60,20,.12); font-size:.65rem; margin-right:6px;}
+.card-actions{position:absolute; top:12px; right:12px; display:flex; gap:6px; z-index:2;}
+.mini-btn{width:28px; height:28px; border-radius:50%; border:1px solid rgba(90,70,30,.28); background:rgba(255,255,255,.4);
+  display:flex; align-items:center; justify-content:center; font-size:.85rem; color:#5a4322; transition:all .2s ease; line-height:1;}
+.mini-btn:hover{background:#fff; transform:scale(1.1);}
+.mini-btn.active{color:#8a2e2e; border-color:#8a2e2e; background:rgba(255,255,255,.7);}
+
+/* ---- Vaults ---- */
+.vault-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:22px;}
+.vault{
+  padding:26px 20px; border-radius:10px; text-align:center; position:relative;
+  background:linear-gradient(160deg, #1c1a26, #131219); border:1px solid rgba(198,163,93,.16);
+  transition:transform .3s ease, box-shadow .3s ease;
+}
+.vault:hover{transform:translateY(-5px); box-shadow:0 18px 40px rgba(0,0,0,.5), 0 0 24px rgba(198,163,93,.12);}
+.vault-icon{width:52px; height:52px; margin:0 auto 14px; color:var(--gold);}
+.vault h4{font-family:var(--font-display); font-size:1.05rem; margin:0 0 4px; color:var(--parchment);}
+.vault span{font-family:var(--font-ui); font-size:.72rem; color:var(--silver-dim);}
+
+/* ---- Cabinet (trash) ---- */
+.cabinet-item{display:flex; align-items:center; gap:14px; padding:14px 18px; border-radius:8px; background:rgba(255,255,255,.02);
+  border:1px solid rgba(120,90,60,.18); margin-bottom:10px; opacity:.85; transition:opacity .3s ease;}
+.cabinet-item:hover{opacity:1;}
+.cabinet-item .fade{flex:1;}
+.cabinet-item h4{margin:0; font-family:var(--font-body); font-size:1rem; color:var(--parchment-dim);}
+.cabinet-item small{font-family:var(--font-ui); color:var(--silver-dim); font-size:.7rem;}
+.cabinet-actions{display:flex; gap:8px; flex-shrink:0;}
+.cabinet-actions .btn-ghost{padding:7px 14px; font-size:.72rem; white-space:nowrap;}
+.cabinet-actions .cab-restore:hover{border-color:var(--gold); color:var(--gold-bright);}
+.cabinet-actions .cab-forget:hover{border-color:var(--blood); color:#e0a0a0;}
+.ghost-note{font-family:var(--font-ui); font-size:.72rem; color:var(--silver-dim); text-align:center; margin-top:26px; opacity:.6; font-style:italic;}
+
+/* ---- Daily Pensieve journal ---- */
+.journal-row{display:grid; grid-template-columns:repeat(auto-fill, minmax(170px,1fr)); gap:26px;}
+.bottle{text-align:center; cursor:pointer;}
+.bottle-glass{
+  width:84px; height:110px; margin:0 auto 10px; border-radius:14px 14px 30px 30px / 14px 14px 46px 46px;
+  background:linear-gradient(160deg, rgba(180,200,230,.12), rgba(120,150,190,.22));
+  border:1.5px solid rgba(180,200,230,.35); position:relative; overflow:hidden;
+  box-shadow:0 10px 26px rgba(0,0,0,.5), inset 0 0 20px rgba(150,180,220,.15);
+  transition:transform .3s ease;
+}
+.bottle:hover .bottle-glass{transform:translateY(-4px) scale(1.03);}
+.bottle-glass::before{content:''; position:absolute; left:14%; top:8px; bottom:16px; width:6px; border-radius:4px; background:rgba(255,255,255,.35);}
+.bottle-liquid{position:absolute; left:4px; right:4px; bottom:6px; height:55%; border-radius:0 0 26px 26px;
+  background:radial-gradient(circle at 40% 30%, rgba(210,225,255,.55), rgba(110,140,190,.5) 70%);
+  animation:liquidShift 5s ease-in-out infinite;}
+@keyframes liquidShift{0%,100%{filter:hue-rotate(0deg);}50%{filter:hue-rotate(20deg);}}
+.bottle-cork{width:26px; height:14px; margin:0 auto -4px; background:linear-gradient(#8a6a3a,#5c4322); border-radius:4px 4px 2px 2px; position:relative; z-index:2;}
+.bottle-day{font-family:var(--font-ui); font-size:.78rem; color:var(--parchment-dim);}
+.bottle-date{font-family:var(--font-ui); font-size:.65rem; color:var(--silver-dim);}
+
+/* ---- Memory Web (graph) ---- */
+.web-wrap{position:relative; height:70vh; min-height:520px; border-radius:16px; overflow:hidden;
+  background:radial-gradient(ellipse 90% 70% at 50% 40%, rgba(60,80,120,.22), rgba(8,9,15,.9) 70%);
+  border:1px solid rgba(198,163,93,.15); box-shadow:inset 0 0 100px rgba(0,0,0,.6);}
+.web-wrap svg{width:100%; height:100%; display:block;}
+.web-link{stroke:url(#threadGrad); stroke-width:1.1; opacity:.55; filter:drop-shadow(0 0 3px rgba(140,180,230,.4));}
+.orb{cursor:grab;}
+.orb circle.core{fill:url(#orbGrad); filter:drop-shadow(0 0 10px rgba(150,190,240,.7));}
+.orb circle.ring{fill:none; stroke:rgba(200,220,255,.25); stroke-width:1;}
+.orb text{fill:var(--parchment); font-family:var(--font-body); font-size:12px; text-anchor:middle; pointer-events:none;}
+.web-hint{position:absolute; bottom:16px; left:50%; transform:translateX(-50%); font-family:var(--font-ui);
+  font-size:.7rem; color:var(--silver-dim); letter-spacing:.06em;}
+.web-tooltip{position:absolute; padding:12px 16px; border-radius:8px; max-width:220px; pointer-events:none;
+  background:rgba(20,18,14,.92); border:1px solid rgba(198,163,93,.35); color:var(--parchment-dim);
+  font-family:var(--font-body); font-size:.85rem; line-height:1.4; opacity:0; transition:opacity .2s ease; z-index:10;
+  box-shadow:0 10px 30px rgba(0,0,0,.5);}
+.web-tooltip.show{opacity:1;}
+
+/* ---- Settings ---- */
+.settings-group{max-width:640px; margin-bottom:30px; padding:22px 24px; border-radius:12px; background:rgba(255,255,255,.02);
+  border:1px solid rgba(198,163,93,.12);}
+.settings-group h4{font-family:var(--font-display); font-size:1rem; color:var(--gold-bright); margin:0 0 16px; letter-spacing:.03em;}
+.settings-row{display:flex; align-items:center; justify-content:space-between; padding:11px 0; border-top:1px solid rgba(255,255,255,.05);}
+.settings-row:first-of-type{border-top:none;}
+.settings-row label{font-family:var(--font-ui); font-size:.86rem; color:var(--parchment-dim);}
+.settings-row small{display:block; font-size:.72rem; color:var(--silver-dim); margin-top:2px;}
+.switch{width:42px; height:24px; border-radius:12px; background:var(--stone-600); position:relative; transition:background .25s ease; flex-shrink:0;}
+.switch::after{content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%;
+  background:var(--parchment-dim); transition:transform .25s ease, background .25s ease;}
+.switch.on{background:linear-gradient(90deg, var(--gold), var(--gold-bright));}
+.switch.on::after{transform:translateX(18px); background:#241a08;}
+.house-pick{display:flex; gap:10px; flex-wrap:wrap;}
+.house-swatch{width:52px; height:52px; border-radius:10px; border:2px solid transparent; cursor:pointer; position:relative; transition:transform .2s ease;}
+.house-swatch:hover{transform:translateY(-3px);}
+.house-swatch.active{border-color:var(--gold-bright);}
+.house-swatch.gryf{background:linear-gradient(135deg,#7a0c0c,#c6a35d);}
+.house-swatch.slyt{background:linear-gradient(135deg,#0d3b26,#b6c2d1);}
+.house-swatch.raven{background:linear-gradient(135deg,#1a2a5e,#b6c2d1);}
+.house-swatch.huff{background:linear-gradient(135deg,#e8c882,#1a1410);}
+.slider{-webkit-appearance:none; width:100%; height:3px; border-radius:2px; background:var(--stone-600); outline:none;}
+.slider::-webkit-slider-thumb{-webkit-appearance:none; width:14px; height:14px; border-radius:50%; background:var(--gold-bright); box-shadow:0 0 8px rgba(198,163,93,.6); cursor:pointer;}
+
+/* ---- Profile ---- */
+.profile-hero{position:relative; border-radius:16px; overflow:hidden; padding:40px 32px; margin-bottom:26px;
+  background:linear-gradient(160deg, rgba(60,20,20,.5), rgba(10,10,16,.9)); border:1px solid rgba(198,163,93,.2);}
+.profile-hero .crest{width:70px; height:70px; border-radius:50%; background:conic-gradient(from 40deg, var(--gold), #7a5f2a, var(--gold-bright)); margin-bottom:16px;
+  box-shadow:0 0 0 4px var(--stone-900), 0 0 24px rgba(198,163,93,.4);}
+.profile-hero h2{font-family:var(--font-display); font-size:1.7rem; margin:0 0 4px; color:var(--parchment);}
+.profile-hero .house-tag{font-family:var(--font-ui); font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; color:var(--gold-bright);}
+.stat-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:18px; margin-top:22px;}
+.stat-box{padding:16px 18px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(198,163,93,.12);}
+.stat-box .num{font-family:var(--font-display); font-size:1.6rem; color:var(--gold-bright);}
+.stat-box .lab{font-family:var(--font-ui); font-size:.68rem; color:var(--silver-dim); letter-spacing:.05em; text-transform:uppercase; margin-top:2px;}
+.achv-row{display:flex; gap:14px; flex-wrap:wrap; margin-top:10px;}
+.achv{width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+  background:radial-gradient(circle at 35% 30%, rgba(198,163,93,.35), rgba(198,163,93,.05)); border:1px solid rgba(198,163,93,.3);
+  filter:drop-shadow(0 0 6px rgba(198,163,93,.3));}
+
+/* ---- Owl dispatch modal ---- */
+.modal-backdrop{position:fixed; inset:0; background:rgba(4,4,8,.75); backdrop-filter:blur(4px); z-index:150; display:none; align-items:center; justify-content:center;}
+.modal-backdrop.show{display:flex;}
+.modal{width:420px; max-width:90vw; background:linear-gradient(160deg,#1a1826,#100f17); border:1px solid rgba(198,163,93,.3);
+  border-radius:14px; padding:28px; box-shadow:0 40px 100px rgba(0,0,0,.6);}
+.modal h3{font-family:var(--font-display); color:var(--gold-bright); margin:0 0 6px;}
+.modal p{font-family:var(--font-ui); font-size:.82rem; color:var(--silver-dim); margin:0 0 20px;}
+.format-pick{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:22px;}
+.format-opt{padding:14px; border-radius:8px; border:1px solid rgba(198,163,93,.18); text-align:center; font-family:var(--font-ui); font-size:.82rem;
+  color:var(--parchment-dim); transition:all .2s ease;}
+.format-opt:hover, .format-opt.sel{border-color:var(--gold); background:rgba(198,163,93,.08); color:var(--gold-bright);}
+.modal-actions{display:flex; justify-content:flex-end; gap:10px;}
+.btn-ghost{padding:10px 18px; border-radius:6px; border:1px solid rgba(255,255,255,.12); background:transparent; color:var(--silver); font-family:var(--font-ui); font-size:.82rem; transition:all .2s ease;}
+.btn-ghost:hover{border-color:var(--gold); color:var(--gold-bright);}
+
+/* ---- Detail modals (memory / vault / day / artifact) ---- */
+.detail-modal{width:540px;}
+.detail-head{display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:4px;}
+.detail-head h3{margin:0;}
+.detail-fav-btn{width:38px; height:38px; border-radius:50%; border:1px solid rgba(198,163,93,.3); background:rgba(255,255,255,.04);
+  color:var(--silver); font-size:1.1rem; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:all .2s ease;}
+.detail-fav-btn:hover{border-color:var(--gold); transform:scale(1.06);}
+.detail-fav-btn.active{color:#e07a7a; border-color:#a04a4a;}
+.detail-meta{display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 18px;}
+.detail-body{font-family:var(--font-body); font-size:1.05rem; line-height:1.65; color:var(--parchment-dim); max-height:280px; overflow-y:auto; margin:0 0 22px;}
+.detail-desc{font-family:var(--font-body); font-style:italic; font-size:.92rem; color:var(--silver); margin:0 0 16px;}
+.vault-memory-list{display:flex; flex-direction:column; gap:8px; max-height:320px; overflow-y:auto; margin-bottom:20px;}
+.vault-memory-item{padding:11px 15px; border-radius:8px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);
+  font-family:var(--font-ui); font-size:.86rem; color:var(--parchment-dim); cursor:pointer; transition:all .2s ease;}
+.vault-memory-item:hover{border-color:var(--gold); color:var(--parchment); background:rgba(198,163,93,.06);}
+
+/* ---- Accio search overlay ---- */
+.accio-overlay{position:fixed; inset:0; background:rgba(4,4,8,.8); backdrop-filter:blur(6px); z-index:200; display:none; align-items:flex-start; justify-content:center; padding-top:12vh;}
+.accio-overlay.show{display:flex;}
+.accio-box{width:600px; max-width:92vw;}
+.accio-input-wrap{position:relative; margin-bottom:22px;}
+.accio-input{
+  width:100%; padding:20px 24px; font-size:1.3rem; font-family:var(--font-display); letter-spacing:.03em;
+  background:rgba(15,14,20,.9); border:1px solid var(--gold); border-radius:10px; color:var(--gold-bright);
+  box-shadow:0 0 40px rgba(198,163,93,.25);
+}
+.accio-input::placeholder{color:var(--silver-dim); font-family:var(--font-body); font-style:italic;}
+.accio-input:focus{outline:none;}
+.accio-spark{position:absolute; right:22px; top:50%; transform:translateY(-50%); width:20px; height:20px; color:var(--gold); opacity:.7;}
+.accio-results{display:flex; flex-direction:column; gap:8px;}
+.accio-result{
+  padding:13px 18px; border-radius:8px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.06);
+  display:flex; align-items:center; gap:12px; font-family:var(--font-ui); font-size:.88rem; color:var(--parchment-dim);
+  opacity:0; transform:translateX(-40px); animation:flyIn .5s ease forwards;
+}
+@keyframes flyIn{to{opacity:1; transform:translateX(0);}}
+.accio-result:hover{border-color:var(--gold); color:var(--parchment); background:rgba(198,163,93,.06);}
+.accio-result .icon{color:var(--gold); flex-shrink:0;}
+.accio-result .path{margin-left:auto; font-size:.68rem; color:var(--silver-dim);}
+.accio-empty{text-align:center; font-family:var(--font-body); font-style:italic; color:var(--silver-dim); padding:30px 0;}
+.accio-hint{text-align:center; font-family:var(--font-ui); font-size:.7rem; color:var(--silver-dim); margin-top:16px; letter-spacing:.05em;}
+
+/* ---- New Memory composer ---- */
+.compose-modal{width:520px; max-width:92vw; background:linear-gradient(160deg,#efe3c6,#ddcda5 65%,#d0bd8e);
+  border:1px solid rgba(90,70,30,.35); border-radius:10px; padding:0; box-shadow:0 40px 100px rgba(0,0,0,.6), inset 0 0 60px rgba(120,90,40,.1);
+  color:var(--ink); position:relative; overflow:hidden;}
+.compose-head{display:flex; align-items:center; gap:12px; padding:20px 26px 14px; border-bottom:1px solid rgba(90,70,30,.2);}
+.compose-feather{width:22px; height:22px; color:#5a4322; flex-shrink:0; animation:featherBob 2.6s ease-in-out infinite;}
+@keyframes featherBob{0%,100%{transform:translateY(0) rotate(-4deg);} 50%{transform:translateY(-3px) rotate(4deg);}}
+.compose-head h3{font-family:var(--font-display); margin:0; color:#241a08; font-size:1.15rem; letter-spacing:.02em;}
+.compose-head p{margin:2px 0 0; font-family:var(--font-body); font-style:italic; font-size:.8rem; color:#5a4322;}
+.compose-body{padding:20px 26px 24px; display:flex; flex-direction:column; gap:16px;}
+.field label{display:block; font-family:var(--font-ui); font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; color:#5a4322; margin-bottom:6px;}
+.field input, .field textarea{
+  width:100%; font-family:var(--font-body); font-size:1.02rem; color:#241a08; background:rgba(255,255,255,.25);
+  border:1px solid rgba(90,70,30,.3); border-radius:6px; padding:10px 12px; resize:vertical; caret-color:#8a2e2e;
+}
+.field input::placeholder, .field textarea::placeholder{color:#7a6a48; font-style:italic;}
+.field input:focus, .field textarea:focus{outline:none; border-color:#8a6a2e; box-shadow:0 0 0 3px rgba(198,163,93,.25);}
+.field textarea{min-height:110px; line-height:1.5;}
+.compose-actions{display:flex; justify-content:flex-end; gap:10px; padding-top:4px;}
+.btn-parchment{padding:10px 18px; border-radius:6px; border:1px solid rgba(90,70,30,.3); background:transparent; color:#5a4322; font-family:var(--font-ui); font-size:.82rem;}
+.btn-quill{padding:10px 22px; border-radius:6px; border:none; background:linear-gradient(180deg,#8a2e2e,#5c1c1c); color:#f0e2c0; font-family:var(--font-ui); font-size:.82rem; font-weight:600; display:flex; align-items:center; gap:8px; transition:transform .2s ease, box-shadow .2s ease;}
+.btn-quill:hover{transform:translateY(-1px); box-shadow:0 8px 20px rgba(90,20,20,.4);}
+.ink-blot{position:absolute; border-radius:50%; background:radial-gradient(circle, rgba(30,20,10,.5), transparent 70%); pointer-events:none; transform:scale(0); animation:inkSpread .9s ease-out forwards;}
+@keyframes inkSpread{to{transform:scale(1); opacity:0;}}
+
+.new-fab{
+  display:inline-flex; align-items:center; gap:9px; padding:11px 20px; margin-bottom:20px; border-radius:8px;
+  border:1px solid rgba(198,163,93,.35); background:linear-gradient(180deg, rgba(198,163,93,.14), rgba(198,163,93,.03));
+  color:var(--gold-bright); font-family:var(--font-ui); font-size:.85rem; letter-spacing:.02em; transition:all .25s ease;
+}
+.new-fab:hover{box-shadow:0 0 18px rgba(198,163,93,.3); transform:translateY(-1px); border-color:var(--gold);}
+.new-fab svg{width:16px; height:16px;}
+
+@keyframes unfurl{
+  0%{transform:scaleY(.05) translateY(-10px); opacity:0; transform-origin:top center;}
+  60%{transform:scaleY(1.04) translateY(0); opacity:1;}
+  100%{transform:scaleY(1) translateY(0);}
+}
+.parchment-card.new-card{animation:unfurl .7s cubic-bezier(.2,.8,.3,1) both;}
+
+/* ---- Toast ---- */
+.toast{position:fixed; bottom:26px; left:50%; transform:translateX(-50%) translateY(20px); z-index:300;
+  background:rgba(20,18,14,.95); border:1px solid var(--gold); color:var(--gold-bright); padding:12px 22px; border-radius:8px;
+  font-family:var(--font-ui); font-size:.85rem; opacity:0; transition:all .4s ease; box-shadow:0 0 30px rgba(198,163,93,.3);
+  pointer-events:none;}
+.toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+/* responsive */
+@media (max-width: 900px){
+  .sidebar{position:fixed; left:0; top:0; bottom:0; z-index:80; transform:translateX(-100%); transition:transform .35s ease; box-shadow:40px 0 60px rgba(0,0,0,.5);}
+  .sidebar.open{transform:translateX(0);}
+  .main{width:100%;}
+  .topbar h2{font-size:1.05rem;}
+}
+
+/* ============================================================
+   LUMOS (light theme) — only affects the app shell, not the
+   night-time landing scene, which stays as-is.
+   ============================================================ */
+html.light-theme{
+  --void:#f5eed9; --stone-900:#ece1c2; --stone-800:#e3d5b0; --stone-700:#d6c496; --stone-600:#c3ad7d;
+  --parchment:#241a08; --parchment-dim:#4a3c22; --silver:#33302a; --silver-dim:#6b6046;
+  --gold:#a8763a; --gold-bright:#8a5a1e;
+}
+html.light-theme #app{background:
+  radial-gradient(ellipse 70% 50% at 15% 0%, rgba(168,118,58,.10), transparent 60%),
+  linear-gradient(160deg,#f6efd9,#f0e6c9 60%);}
+html.light-theme .sidebar{background:linear-gradient(180deg, #efe4c6, #e6d8b6); border-right-color:rgba(120,90,40,.2);}
+html.light-theme .sidebar::before{opacity:.04;}
+html.light-theme .topbar{background:rgba(245,238,217,.78); border-bottom-color:rgba(120,90,40,.16);}
+html.light-theme .nav-item:hover{background:rgba(120,90,40,.09);}
+html.light-theme .nav-item.active{background:linear-gradient(90deg, rgba(168,118,58,.2), rgba(168,118,58,.02)); box-shadow:inset 0 0 0 1px rgba(168,118,58,.28);}
+html.light-theme .wizard-card{background:rgba(120,90,40,.07);}
+html.light-theme .vault{background:linear-gradient(160deg, #f1e8cf, #e7d9b6); border-color:rgba(120,90,40,.22);}
+html.light-theme .cabinet-item{background:rgba(120,90,40,.05); border-color:rgba(120,90,40,.22);}
+html.light-theme .settings-group{background:rgba(120,90,40,.05); border-color:rgba(120,90,40,.18);}
+html.light-theme .profile-hero{background:linear-gradient(160deg, rgba(168,60,60,.12), rgba(245,238,217,.7)); border-color:rgba(120,90,40,.22);}
+html.light-theme .stat-box{background:rgba(120,90,40,.06); border-color:rgba(120,90,40,.18);}
+html.light-theme .icon-btn{border-color:rgba(120,90,40,.25); background:rgba(120,90,40,.04);}
+html.light-theme .accio-trigger{border-color:rgba(120,90,40,.3); background:rgba(120,90,40,.05);}
+html.light-theme .new-fab{border-color:rgba(120,90,40,.32); background:linear-gradient(180deg, rgba(120,90,40,.14), rgba(120,90,40,.03));}
+html.light-theme .switch{background:#d8c89e;}
+html.light-theme .modal-backdrop{background:rgba(90,68,26,.35);}
+html.light-theme .modal, html.light-theme .compose-modal{background:linear-gradient(160deg,#f3ecd8,#e9dcb8); border-color:rgba(120,90,40,.35);}
+html.light-theme .modal h3{color:#5a3a12;}
+html.light-theme .modal p{color:#5a4322;}
+html.light-theme .detail-body, html.light-theme .detail-desc{color:#3a2e18;}
+html.light-theme .btn-ghost{border-color:rgba(120,90,40,.32); color:#4a3c22;}
+html.light-theme .format-opt{border-color:rgba(120,90,40,.28); color:#4a3c22;}
+html.light-theme .vault-memory-item{background:rgba(120,90,40,.06); border-color:rgba(120,90,40,.18); color:#3a2e18;}
+html.light-theme .vault-memory-item:hover{border-color:#a8763a; color:#1c1508;}
+html.light-theme .accio-overlay{background:rgba(230,218,185,.85);}
+html.light-theme .accio-input{background:rgba(255,255,255,.6); color:#241a08; border-color:#a8763a;}
+html.light-theme .accio-result{background:rgba(120,90,40,.05); border-color:rgba(120,90,40,.15); color:#3a2e18;}
+html.light-theme .accio-result:hover{color:#1c1508;}
+html.light-theme .toast{background:rgba(245,238,217,.97); color:#5a3a12; border-color:#a8763a;}
+html.light-theme .ghost-note, html.light-theme .web-hint{color:#6b6046;}
+
+/* ============================================================
+   Animations off switch
+   ============================================================ */
+html.no-animations *{animation:none !important; transition:none !important;}
+</style>
+</head>
+<body>
+
+<!-- ============================ LOADING SCREEN ============================ -->
+<div id="loading">
+  <div class="hat-glyph">
+    <svg viewBox="0 0 200 200" fill="none">
+      <path d="M40 150 Q100 165 160 150 L150 160 Q100 172 50 160 Z" fill="#3a2e1c" stroke="#c6a35d" stroke-width="1"/>
+      <path d="M55 150 C 60 100, 80 40, 100 20 C 105 60, 90 100, 60 150 Q 105 145, 150 150 C 130 90, 110 50, 100 20 C 130 55, 150 100, 150 150 Z"
+            fill="#2b2216" stroke="#c6a35d" stroke-width="1.3"/>
+      <circle cx="100" cy="20" r="2.4" fill="#e8c882"/>
+    </svg>
+  </div>
+  <div class="load-text" id="loadText"></div>
+  <div class="load-bar"></div>
+</div>
+
+<!-- ============================ LANDING ============================ -->
+<div id="landing">
+  <div class="stars" id="stars"></div>
+  <div class="fog-layer"></div>
+  <div class="dust" id="dust"></div>
+  <div class="moon"></div>
+  <div class="owl" style="top:0;"><svg viewBox="0 0 40 24"><ellipse cx="20" cy="14" rx="16" ry="7" fill="#2a2418"/><circle cx="8" cy="8" r="6" fill="#2a2418"/><circle cx="32" cy="8" r="6" fill="#2a2418"/></svg></div>
+  <div class="castle"></div>
+
+  <div class="toggle-row">
+    <button class="pill-toggle off" id="musicToggle" title="Toggle ambient soundtrack">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    </button>
+    <button class="pill-toggle" id="sfxToggle" title="Toggle spell sound effects">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3v2m5.6 1.4-1.4 1.4M21 12h-2M17.6 17.6l-1.4-1.4M12 19v2M7.8 16.2l-1.4 1.4M5 12H3M6.4 6.4 5 5"/><circle cx="12" cy="12" r="3.2"/></svg>
+    </button>
+  </div>
+
+  <div class="hero-inner">
+    <div class="eyebrow reveal">A Wizarding World Original</div>
+    <div class="pensieve-hero reveal">
+      <div class="pensieve-basin"></div>
+      <div class="pensieve-swirl"></div>
+    </div>
+    <h1 class="title reveal">THE PENSIEVE</h1>
+    <p class="subtitle reveal">Store every <b>memory</b>. Discover every <b>connection</b>.<br>An enchanted study for thoughts too precious to forget.</p>
+    <div class="cta-row reveal">
+      <button class="btn solid" id="enterBtn">Enter the Study</button>
+      <button class="btn" id="learnBtn">What is a Pensieve?</button>
+    </div>
+  </div>
+  <div class="scroll-hint"><span class="line"></span>descend</div>
+</div>
+
+<!-- ============================ APP SHELL ============================ -->
+<div id="app">
+  <div class="fog-layer" style="opacity:.18;"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg viewBox="0 0 40 40"><circle cx="20" cy="24" r="13" fill="none" stroke="#c6a35d" stroke-width="1.4"/><ellipse cx="20" cy="21" rx="9" ry="5" fill="#8fd8d2" opacity=".35"/></svg></div>
+      <div>
+        <div class="brand-name">The Pensieve</div>
+        <div class="brand-sub">Dumbledore's Study</div>
+      </div>
+    </div>
+
+    <nav>
+      <div class="nav-section">
+        <div class="nav-item active" data-view="memories">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13Z"/><path d="M4 19.5V21h13a3 3 0 0 0 3-3"/></svg>
+          Memories <span class="count" id="memoriesCount">42</span>
+        </div>
+        <div class="nav-item" data-view="vaults">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/></svg>
+          Memory Vaults <span class="count" id="vaultsCount">6</span>
+        </div>
+        <div class="nav-item" data-view="favorites">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 4c1 3 3 4 6 4-2 1-3 3-2 6-3-1-5 0-6 3-1-3-3-4-6-3 1-3 0-5-2-6 3 0 5-1 6-4Z"/></svg>
+          Patronus Favorites <span class="count" id="favoritesCount">9</span>
+        </div>
+        <div class="nav-item" data-view="journal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>
+          Daily Pensieve
+        </div>
+        <div class="nav-item" data-view="web">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7.8 7.2 10.5 16M16.2 7.2 13.5 16M8.4 6h7.2"/></svg>
+          The Memory Web
+        </div>
+        <div class="nav-item" data-view="artifacts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 7l9 5 9-5-9-5Z"/><path d="M3 12l9 5 9-5M3 17l9 5 9-5"/></svg>
+          Magical Artifacts
+        </div>
+      </div>
+      <div class="nav-section">
+        <div class="nav-label">Study</div>
+        <div class="nav-item" data-view="profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+          Profile
+        </div>
+        <div class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+          Settings
+        </div>
+        <div class="nav-item" data-view="cabinet">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8h16l-1.5 11a2 2 0 0 1-2 1.8H7.5a2 2 0 0 1-2-1.8Z"/><path d="M9 12v4M15 12v4M3 8h18l-1-3H4Z"/></svg>
+          Vanishing Cabinet <span class="count" id="cabinetCount">13</span>
+        </div>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="wizard-card">
+        <div class="wizard-avatar"></div>
+        <div>
+          <div class="wizard-name">A. Ollivander</div>
+          <div class="wizard-house">Ravenclaw · Rank IV</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <button class="icon-btn" id="menuBtn" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div>
+        <div class="breadcrumb" id="crumb">The Pensieve / Memories</div>
+        <h2 id="viewTitle">Your Memories</h2>
+      </div>
+      <button class="accio-trigger" id="accioTrigger">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        Cast Accio to search <kbd>⌘K</kbd>
+      </button>
+      <button class="icon-btn" id="dispatchBtn" title="Owl Dispatch — export">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 3 10l9 4 9-4Z"/><path d="M6 12v6l6 3 6-3v-6"/></svg>
+      </button>
+      <button class="icon-btn" id="newMemoryBtn" title="Store a new memory">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+
+    <!-- ===== VIEW: Memories ===== -->
+    <section class="view active" id="view-memories">
+      <button class="new-fab" id="newMemoryFab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+        Store a New Memory
+      </button>
+      <div class="grid" id="memoriesGrid"></div>
+    </section>
+
+    <!-- ===== VIEW: Memory Vaults ===== -->
+    <section class="view" id="view-vaults">
+      <div class="vault-grid" id="vaultsGrid"></div>
+    </section>
+
+    <!-- ===== VIEW: Patronus Favorites ===== -->
+    <section class="view" id="view-favorites">
+      <div class="grid" id="favoritesGrid"></div>
+    </section>
+
+    <!-- ===== VIEW: Daily Pensieve ===== -->
+    <section class="view" id="view-journal">
+      <p style="font-family:var(--font-body); font-style:italic; color:var(--silver-dim); margin-top:0;">Uncork a day to release what you remembered.</p>
+      <div class="journal-row" id="journalRow"></div>
+    </section>
+
+    <!-- ===== VIEW: The Memory Web ===== -->
+    <section class="view" id="view-web">
+      <div class="web-wrap" id="webWrap">
+        <svg id="webSvg" viewBox="0 0 900 560">
+          <defs>
+            <radialGradient id="orbGrad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#eaf3ff"/>
+              <stop offset="55%" stop-color="#9fc4ea"/>
+              <stop offset="100%" stop-color="#3d5c85"/>
+            </radialGradient>
+            <linearGradient id="threadGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#8fd8d2"/>
+              <stop offset="100%" stop-color="#4b6a99"/>
+            </linearGradient>
+          </defs>
+          <g id="linksLayer"></g>
+          <g id="orbsLayer"></g>
+        </svg>
+        <div class="web-tooltip" id="webTooltip"></div>
+        <div class="web-hint">Drag an orb to ripple the memory · hover to reveal a fragment</div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: Magical Artifacts ===== -->
+    <section class="view" id="view-artifacts">
+      <div class="grid" id="artifactsGrid"></div>
+    </section>
+
+    <!-- ===== VIEW: Profile ===== -->
+    <section class="view" id="view-profile">
+      <div class="profile-hero">
+        <div class="crest"></div>
+        <h2>A. Ollivander</h2>
+        <div class="house-tag">House Ravenclaw · Keeper of Memories</div>
+        <div class="stat-row">
+          <div class="stat-box"><div class="num">42</div><div class="lab">Memories Stored</div></div>
+          <div class="stat-box"><div class="num">128</div><div class="lab">Threads Woven</div></div>
+          <div class="stat-box"><div class="num">Rank IV</div><div class="lab">Wizard Rank</div></div>
+          <div class="stat-box"><div class="num">76%</div><div class="lab">Knowledge Level</div></div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <h4>Magical Achievements</h4>
+        <div class="achv-row">
+          <div class="achv" title="First Memory Stored">🕯️</div>
+          <div class="achv" title="100 Threads Woven">🕸️</div>
+          <div class="achv" title="30-Day Pensieve Streak">🌙</div>
+          <div class="achv" title="Accio Master">⚡</div>
+          <div class="achv" title="Vault Architect">📚</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: Settings ===== -->
+    <section class="view" id="view-settings">
+      <div class="settings-group">
+        <h4>Appearance</h4>
+        <div class="settings-row"><label>Theme<br><small>Lumos for light, Nox for dark</small></label><div class="switch" id="themeSwitch"></div></div>
+        <div class="settings-row"><label>House Theme</label>
+          <div class="house-pick">
+            <div class="house-swatch raven active"></div>
+            <div class="house-swatch gryf"></div>
+            <div class="house-swatch slyt"></div>
+            <div class="house-swatch huff"></div>
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <h4>Magic Intensity</h4>
+        <div class="settings-row" style="flex-direction:column; align-items:stretch; gap:8px;">
+          <label>Ambient particles &amp; glow</label>
+          <input type="range" class="slider" id="intensitySlider" min="0" max="100" value="70">
+        </div>
+        <div class="settings-row"><label>Animations<br><small>Candles, fog, floating orbs</small></label><div class="switch on" id="animationsSwitch"></div></div>
+      </div>
+      <div class="settings-group">
+        <h4>Sound</h4>
+        <div class="settings-row"><label>Background Music</label><div class="switch" id="musicSwitch"></div></div>
+        <div class="settings-row"><label>Owl Notifications</label><div class="switch on" data-toggle></div></div>
+      </div>
+    </section>
+
+    <!-- ===== VIEW: Vanishing Cabinet ===== -->
+    <section class="view" id="view-cabinet">
+      <div id="cabinetList"></div>
+      <div class="ghost-note">Memories rest here for 30 days before they vanish for good.</div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============================ ACCIO SEARCH ============================ -->
+<div class="accio-overlay" id="accioOverlay">
+  <div class="accio-box">
+    <div class="accio-input-wrap">
+      <input type="text" class="accio-input" id="accioInput" placeholder="Accio... what are you looking for?" autocomplete="off">
+      <svg class="accio-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg>
+    </div>
+    <div class="accio-results" id="accioResults"></div>
+    <div class="accio-hint">Esc to release the spell</div>
+  </div>
+</div>
+
+<!-- ============================ OWL DISPATCH MODAL ============================ -->
+<div class="modal-backdrop" id="dispatchModal">
+  <div class="modal">
+    <h3>Owl Dispatch</h3>
+    <p>Send this memory into the world. Choose how the owl should carry it.</p>
+    <div class="format-pick">
+      <div class="format-opt sel">Parchment (PDF)</div>
+      <div class="format-opt">Markdown Scroll</div>
+      <div class="format-opt">Plain Ink (TXT)</div>
+      <div class="format-opt">Full Vault (ZIP)</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="dispatchCancel">Cancel</button>
+      <button class="btn solid" id="dispatchSend">Send the Owl</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ NEW MEMORY COMPOSER ============================ -->
+<div class="modal-backdrop" id="composeModal">
+  <div class="compose-modal">
+    <div class="compose-head">
+      <svg class="compose-feather" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 4c-8 1-14 6-16 16 10-2 15-8 16-16Z"/><path d="M9.5 14.5 4 20"/></svg>
+      <div>
+        <h3>Store a New Memory</h3>
+        <p>Speak it, and the quill will remember.</p>
+      </div>
+    </div>
+    <div class="compose-body">
+      <div class="field">
+        <label>Title</label>
+        <input type="text" id="composeTitle" placeholder="Give this memory a name...">
+      </div>
+      <div class="field">
+        <label>The Memory Itself</label>
+        <textarea id="composeContent" placeholder="Let the thought spill onto the parchment..."></textarea>
+      </div>
+      <div class="field">
+        <label>Tags <span style="text-transform:none; letter-spacing:0;">(comma separated)</span></label>
+        <input type="text" id="composeTags" placeholder="reflection, work, idea...">
+      </div>
+      <div class="compose-actions">
+        <button class="btn-parchment" id="composeCancel">Set Aside</button>
+        <button class="btn-quill" id="composeSave">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          Seal the Memory
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ============================ MEMORY DETAIL MODAL ============================ -->
+<div class="modal-backdrop" id="memoryModal">
+  <div class="modal detail-modal">
+    <div class="detail-head">
+      <h3 id="memDetailTitle">Memory Title</h3>
+      <button class="detail-fav-btn" id="memDetailFav" title="Toggle Patronus Favorite">♡</button>
+    </div>
+    <div class="detail-meta" id="memDetailMeta"></div>
+    <p class="detail-body" id="memDetailBody"></p>
+    <div class="modal-actions" style="justify-content:space-between;">
+      <button class="btn-ghost" id="memDetailDelete">Send to Vanishing Cabinet</button>
+      <button class="btn-ghost" id="memDetailClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ VAULT DETAIL MODAL ============================ -->
+<div class="modal-backdrop" id="vaultModal">
+  <div class="modal detail-modal">
+    <h3 id="vaultDetailTitle">Vault Name</h3>
+    <p class="detail-desc" id="vaultDetailDesc"></p>
+    <div class="vault-memory-list" id="vaultDetailList"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="vaultDetailClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ DAILY PENSIEVE DAY MODAL ============================ -->
+<div class="modal-backdrop" id="dayModal">
+  <div class="modal detail-modal">
+    <h3 id="dayDetailTitle">Day</h3>
+    <div class="detail-meta" id="dayDetailMeta"></div>
+    <p class="detail-body" id="dayDetailBody"></p>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="dayDetailClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ ARTIFACT DETAIL MODAL ============================ -->
+<div class="modal-backdrop" id="artifactModal">
+  <div class="modal detail-modal">
+    <h3 id="artDetailTitle">Artifact</h3>
+    <div class="detail-meta" id="artDetailMeta"></div>
+    <p class="detail-body">Linked to memory: <em id="artDetailLinked"></em></p>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="artDetailClose">Close</button>
+      <button class="btn solid" id="artDetailDownload">Owl It Down</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   AMBIENT SETUP
+   ============================================================ */
+function makeStars(container, n){
+  for(let i=0;i<n;i++){
+    const s=document.createElement('span');
+    s.style.left=Math.random()*100+'%';
+    s.style.top=Math.random()*55+'%';
+    s.style.animationDelay=(Math.random()*4)+'s';
+    container.appendChild(s);
+  }
+}
+makeStars(document.getElementById('stars'), 90);
+
+function makeDust(container, n){
+  for(let i=0;i<n;i++){
+    const d=document.createElement('span');
+    d.style.left=Math.random()*100+'%';
+    d.style.animationDelay=(Math.random()*9)+'s';
+    d.style.animationDuration=(7+Math.random()*6)+'s';
+    container.appendChild(d);
+  }
+}
+makeDust(document.getElementById('dust'), 26);
+
+/* ============================================================
+   LOADING SEQUENCE
+   ============================================================ */
+const loadLines = ["Hmm...", "Another curious mind...", "Let us see what you remember."];
+const loadTextEl = document.getElementById('loadText');
+let li=0;
+function typeLine(line, cb){
+  loadTextEl.innerHTML='';
+  let i=0;
+  const interval=setInterval(()=>{
+    loadTextEl.textContent=line.slice(0,i+1);
+    i++;
+    if(i>=line.length){
+      clearInterval(interval);
+      setTimeout(cb, 550);
+    }
+  }, 38);
+}
+function runLoadSequence(){
+  typeLine(loadLines[0], ()=>{
+    typeLine(loadLines[1], ()=>{
+      typeLine(loadLines[2], ()=>{
+        setTimeout(()=>{
+          document.getElementById('loading').classList.add('hidden');
+          document.getElementById('landing').classList.add('show');
+          revealHero();
+        }, 500);
+      });
+    });
+  });
+}
+setTimeout(runLoadSequence, 400);
+
+function revealHero(){
+  document.querySelectorAll('#landing .reveal').forEach((el,idx)=>{
+    setTimeout(()=>el.classList.add('on'), 250*idx + 200);
+  });
+}
+
+/* ============================================================
+   LANDING -> APP TRANSITION
+   ============================================================ */
+document.getElementById('enterBtn').addEventListener('click', ()=>{
+  document.getElementById('landing').style.transition='opacity .9s ease, filter .9s ease';
+  document.getElementById('landing').style.filter='brightness(2) blur(6px)';
+  document.getElementById('landing').style.opacity='0';
+  showToast('Lumos.');
+  setTimeout(()=>{
+    document.getElementById('landing').style.display='none';
+    document.getElementById('app').classList.add('show');
+    renderAll();
+  }, 750);
+});
+document.getElementById('learnBtn').addEventListener('click', ()=>{
+  showToast('"A Pensieve allows thoughts and memories to be extracted, stored, and reviewed at will."');
+});
+
+/* toggles (sfx only visual for now) */
+document.getElementById('sfxToggle').addEventListener('click', ()=>{
+  document.getElementById('sfxToggle').classList.toggle('off');
+});
+
+/* ============================================================
+   AMBIENT MUSIC ENGINE (original composition, not the film score)
+   Web Audio: a soft drone pad + a slow celesta-style bell motif,
+   generated live in the browser — no audio file, no copyrighted material.
+   ============================================================ */
+let audioCtx=null, masterGain=null, padOscillators=[], schedulerTimer=null;
+let nextNoteTime=0, noteIndex=0, musicOn=false;
+
+// an original, generative bell motif — not a transcription of any existing melody
+const bellMotif=[329.63,392.00,440.00,523.25,440.00,392.00,349.23,293.66,
+                  261.63,329.63,392.00,349.23,293.66,261.63,220.00,261.63];
+
+function playBell(freq, time){
+  const osc=audioCtx.createOscillator();
+  osc.type='sine';
+  osc.frequency.value=freq;
+  const g=audioCtx.createGain();
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.linearRampToValueAtTime(0.16, time+0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, time+1.7);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(time); osc.stop(time+1.8);
+}
+
+function scheduleLoop(){
+  if(!musicOn || !audioCtx) return;
+  while(nextNoteTime < audioCtx.currentTime + 0.6){
+    playBell(bellMotif[noteIndex % bellMotif.length], nextNoteTime);
+    nextNoteTime += 0.92;
+    noteIndex++;
+  }
+  schedulerTimer=setTimeout(scheduleLoop, 200);
+}
+
+function startMusic(){
+  if(musicOn) return;
+  musicOn=true;
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value=0;
+  masterGain.connect(audioCtx.destination);
+  masterGain.gain.linearRampToValueAtTime(1, audioCtx.currentTime+2.5);
+
+  padOscillators=[];
+  [110,164.81,55].forEach(freq=>{
+    const osc=audioCtx.createOscillator();
+    osc.type='sine'; osc.frequency.value=freq;
+    const g=audioCtx.createGain(); g.gain.value=0.045;
+    const filt=audioCtx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=850;
+    osc.connect(filt); filt.connect(g); g.connect(masterGain);
+    osc.start();
+    padOscillators.push(osc);
+  });
+
+  nextNoteTime=audioCtx.currentTime+0.4;
+  noteIndex=0;
+  scheduleLoop();
+}
+
+function stopMusic(){
+  if(!musicOn) return;
+  musicOn=false;
+  if(schedulerTimer) clearTimeout(schedulerTimer);
+  if(masterGain && audioCtx){
+    const now=audioCtx.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.setValueAtTime(masterGain.gain.value, now);
+    masterGain.gain.linearRampToValueAtTime(0, now+1);
+  }
+  setTimeout(()=>{
+    padOscillators.forEach(o=>{ try{ o.stop(); }catch(e){} });
+    if(audioCtx){ try{ audioCtx.close(); }catch(e){} }
+    audioCtx=null; masterGain=null; padOscillators=[];
+  }, 1100);
+}
+
+function setMusicUI(on){
+  document.getElementById('musicToggle').classList.toggle('off', !on);
+  const sw=document.getElementById('musicSwitch');
+  if(sw) sw.classList.toggle('on', on);
+}
+
+function toggleMusic(){
+  if(musicOn){
+    stopMusic();
+    showToast('The music fades to silence.');
+  } else {
+    startMusic();
+    showToast('An enchanted score begins to play.');
+  }
+  setMusicUI(musicOn);
+}
+
+document.getElementById('musicToggle').addEventListener('click', toggleMusic);
+document.getElementById('musicSwitch').addEventListener('click', toggleMusic);
+
+/* ============================================================
+   MOCK DATA
+   ============================================================ */
+const memories = [
+  {id:1, title:"The Boy Who Argued With a Boggart", excerpt:"A strange thought about confronting your worst fear disguised as ordinary criticism at work.", tags:["reflection","fear"], date:"3 days ago", fav:true, vault:"Old Griefs, Held Gently"},
+  {id:2, title:"A Conversation Under the Whomping Willow", excerpt:"Notes from a difficult but necessary talk — said the hard thing, and it went better than expected.", tags:["relationships"], date:"5 days ago", vault:"People I Trust"},
+  {id:3, title:"Potion Notes: Patience, Stirred Thrice", excerpt:"Reminder to slow down before reacting. Three stirs, clockwise, then wait.", tags:["habits"], date:"1 week ago", fav:true, vault:"Things I'm Proud Of"},
+  {id:4, title:"Overheard in the Great Hall", excerpt:"An idea for the quarterly plan, scribbled between bites — worth revisiting properly.", tags:["work","idea"], date:"1 week ago", vault:"Work & Ambition"},
+  {id:5, title:"Letter Never Sent", excerpt:"Draft of something honest I wasn't ready to say aloud yet.", tags:["personal"], date:"2 weeks ago", vault:"Old Griefs, Held Gently"},
+  {id:6, title:"The Map That Shows What Matters", excerpt:"A short list of what actually mattered this month, once the fog cleared.", tags:["reflection"], date:"2 weeks ago", fav:true, vault:"Things I'm Proud Of"},
+  {id:7, title:"Third-Floor Corridor Thoughts", excerpt:"Half-formed idea about a side project. Forbidden-feeling, but worth a peek.", tags:["idea"], date:"3 weeks ago", vault:"Ideas Half-Formed"},
+  {id:8, title:"A Charm Against Forgetting", excerpt:"Why I started keeping a pensieve in the first place.", tags:["meta"], date:"1 month ago", vault:"Someday Maybe"},
+];
+let nextMemoryId = 9;
+
+const vaults = [
+  {id:1, name:"Work & Ambition", count:14, icon:"briefcase", desc:"Plans, drafts, and quarterly notions."},
+  {id:2, name:"People I Trust", count:9, icon:"users", desc:"Conversations worth remembering exactly as they happened."},
+  {id:3, name:"Ideas Half-Formed", count:11, icon:"spark", desc:"Things not ready for daylight yet."},
+  {id:4, name:"Old Griefs, Held Gently", count:3, icon:"leaf", desc:"Kept, not dwelt upon."},
+  {id:5, name:"Things I'm Proud Of", count:5, icon:"star", desc:"Proof, for the days you forget."},
+  {id:6, name:"Someday Maybe", count:8, icon:"door", desc:"Doors left ajar, on purpose."},
+];
+
+const artifacts = [
+  {id:1, title:"Scanned letter.pdf", type:"Parchment", size:"1.2 MB", linkedTitle:"Letter Never Sent"},
+  {id:2, title:"whiteboard-photo.png", type:"Sketch", size:"3.4 MB", linkedTitle:"Overheard in the Great Hall"},
+  {id:3, title:"meeting-notes.docx", type:"Scroll", size:"420 KB", linkedTitle:"Overheard in the Great Hall"},
+  {id:4, title:"family-recording.mp3", type:"Echo", size:"8.1 MB", linkedTitle:"A Conversation Under the Whomping Willow"},
+];
+
+const journalDays = [
+  {day:"Mon", date:"Jul 21", content:"Spent the morning untangling a knot I'd been avoiding. Small relief, larger than expected."},
+  {day:"Tue", date:"Jul 22", content:"A good idea arrived while doing something else entirely. Wrote it down before it slipped away."},
+  {day:"Wed", date:"Jul 23", content:"Quiet day. Noted three things I was grateful for and left it at that."},
+  {day:"Thu", date:"Jul 24", content:"A hard conversation, handled better than I feared it would be."},
+  {day:"Fri", date:"Jul 25", content:"Let go of a plan that wasn't working. Felt like losing, then felt like winning."},
+  {day:"Sat", date:"Jul 26", content:"Slow morning, long walk, no particular thoughts worth keeping — and that was fine."},
+  {day:"Sun", date:"Jul 27", content:"Wrote down what I want next month to feel like, roughly. A start."},
+];
+
+let cabinetItems = [
+  {id:101, title:"Draft: Angry email (unsent, thankfully)", excerpt:"Written in frustration, reread the next morning, and quietly set aside.", tags:["draft"], date:"stored 2 days ago", fav:false, vault:null, removedAt:"2 days ago"},
+  {id:102, title:"Old plan for a project that changed shape", excerpt:"The original outline before the project became something else entirely.", tags:["work"], date:"stored 6 days ago", fav:false, vault:"Work & Ambition", removedAt:"6 days ago"},
+  {id:103, title:"Duplicate note from the Idea vault", excerpt:"A copy of an idea already stored elsewhere.", tags:["idea"], date:"stored 9 days ago", fav:false, vault:"Ideas Half-Formed", removedAt:"9 days ago"},
+];
+
+const webNodes = [
+  {id:1,label:"Boggart Talk",x:180,y:150},
+  {id:2,label:"Whomping Willow",x:400,y:100},
+  {id:3,label:"Patience Potion",x:620,y:160},
+  {id:4,label:"Great Hall Idea",x:730,y:340},
+  {id:5,label:"Unsent Letter",x:520,y:420},
+  {id:6,label:"The Map",x:280,y:400},
+  {id:7,label:"Corridor Idea",x:120,y:300},
+  {id:8,label:"Charm vs Forgetting",x:450,y:250},
+];
+const webLinks = [[1,2],[2,8],[3,8],[4,3],[4,5],[5,6],[6,7],[7,1],[8,6],[1,8]];
+
+/* ============================================================
+   RENDERERS
+   ============================================================ */
+function iconFor(name){
+  const icons={
+    briefcase:'<path d="M4 8h16v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>',
+    users:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c.7-3.4 3-5 6-5s5.3 1.6 6 5"/><path d="M15 15c2.4.2 4 1.6 4.6 4.5"/>',
+    spark:'<path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
+    leaf:'<path d="M20 4c0 9-6 14-14 15C4 12 10 5 20 4Z"/><path d="M6 19c3-4 6-7 12-13"/>',
+    star:'<path d="M12 3l2.6 5.8 6.4.6-4.8 4.3 1.4 6.3L12 17l-5.6 3 1.4-6.3-4.8-4.3 6.4-.6Z"/>',
+    door:'<path d="M6 3h9a2 2 0 0 1 2 2v16H6Z"/><circle cx="13" cy="12" r="1"/><path d="M3 21h18"/>',
+  };
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">${icons[name]||icons.spark}</svg>`;
+}
+
+function renderMemories(target, list, freshTitle){
+  target.innerHTML = list.map(m=>`
+    <div class="parchment-card${m.title===freshTitle?' new-card':''}" data-id="${m.id}">
+      <div class="card-actions">
+        <button class="mini-btn fav-btn${m.fav?' active':''}" data-action="fav" data-id="${m.id}" title="${m.fav?'Remove from Patronus Favorites':'Add to Patronus Favorites'}">${m.fav?'❤':'♡'}</button>
+        <button class="mini-btn del-btn" data-action="delete" data-id="${m.id}" title="Send to Vanishing Cabinet">🗑</button>
+      </div>
+      <h3>${escapeHtml(m.title)}</h3>
+      <p>${escapeHtml(m.excerpt)}</p>
+      <div class="card-meta">
+        <span>${m.tags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</span>
+        <span>${m.date}</span>
+      </div>
+    </div>`).join('');
+}
+function escapeHtml(str){
+  const d=document.createElement('div'); d.textContent=str; return d.innerHTML;
+}
+function findMemory(id){ return memories.find(m=>m.id===id); }
+
+function renderVaults(){
+  document.getElementById('vaultsGrid').innerHTML = vaults.map(v=>{
+    const count = memories.filter(m=>m.vault===v.name).length;
+    return `<div class="vault" data-id="${v.id}">
+      <div class="vault-icon">${iconFor(v.icon)}</div>
+      <h4>${escapeHtml(v.name)}</h4>
+      <span>${count} ${count===1?'memory':'memories'}</span>
+    </div>`;
+  }).join('');
+  document.getElementById('vaultsCount').textContent = vaults.length;
+}
+
+function refreshMemoryViews(freshTitle){
+  renderMemories(document.getElementById('memoriesGrid'), memories, freshTitle);
+  renderMemories(document.getElementById('favoritesGrid'), memories.filter(m=>m.fav));
+  document.getElementById('memoriesCount').textContent = memories.length;
+  document.getElementById('favoritesCount').textContent = memories.filter(m=>m.fav).length;
+  renderVaults();
+}
+refreshMemoryViews();
+
+function wireGrid(gridEl){
+  gridEl.addEventListener('click', (e)=>{
+    const actionBtn=e.target.closest('[data-action]');
+    if(actionBtn){
+      e.stopPropagation();
+      const id=+actionBtn.dataset.id;
+      if(actionBtn.dataset.action==='fav') toggleFavorite(id);
+      if(actionBtn.dataset.action==='delete') deleteMemory(id);
+      return;
+    }
+    const card=e.target.closest('.parchment-card[data-id]');
+    if(card) openMemoryModal(+card.dataset.id);
+  });
+}
+wireGrid(document.getElementById('memoriesGrid'));
+wireGrid(document.getElementById('favoritesGrid'));
+
+document.getElementById('vaultsGrid').addEventListener('click', (e)=>{
+  const card=e.target.closest('.vault[data-id]');
+  if(card) openVaultModal(+card.dataset.id);
+});
+
+function renderArtifacts(){
+  document.getElementById('artifactsGrid').innerHTML = artifacts.map(a=>`
+    <div class="parchment-card" data-id="${a.id}">
+      <div class="card-actions">
+        <button class="mini-btn" data-action="download" data-id="${a.id}" title="Download">⬇</button>
+      </div>
+      <h3>${escapeHtml(a.title)}</h3>
+      <p>Type: ${escapeHtml(a.type)} · linked to "${escapeHtml(a.linkedTitle)}"</p>
+      <div class="card-meta"><span class="tag">${a.size}</span><span>Attached</span></div>
+    </div>`).join('');
+}
+renderArtifacts();
+document.getElementById('artifactsGrid').addEventListener('click', (e)=>{
+  const dl=e.target.closest('[data-action="download"]');
+  if(dl){ e.stopPropagation(); downloadArtifact(+dl.dataset.id); return; }
+  const card=e.target.closest('.parchment-card[data-id]');
+  if(card) openArtifactModal(+card.dataset.id);
+});
+
+function renderJournal(){
+  document.getElementById('journalRow').innerHTML = journalDays.map((d,i)=>`
+    <div class="bottle" data-idx="${i}" title="Uncork ${d.day}">
+      <div class="bottle-glass"><div class="bottle-liquid"></div></div>
+      <div class="bottle-cork"></div>
+      <div class="bottle-day">${d.day}</div>
+      <div class="bottle-date">${d.date}</div>
+    </div>`).join('');
+}
+renderJournal();
+document.getElementById('journalRow').addEventListener('click', (e)=>{
+  const b=e.target.closest('.bottle');
+  if(!b) return;
+  openDayModal(journalDays[+b.dataset.idx]);
+});
+
+function refreshCabinet(){
+  const listEl=document.getElementById('cabinetList');
+  if(cabinetItems.length===0){
+    listEl.innerHTML='<div class="ghost-note" style="margin-top:0;">The cabinet stands empty — nothing has been sent away.</div>';
+  } else {
+    listEl.innerHTML = cabinetItems.map(c=>`
+      <div class="cabinet-item" data-id="${c.id}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color:var(--silver-dim); flex-shrink:0;"><path d="M4 8h16l-1.5 11a2 2 0 0 1-2 1.8H7.5a2 2 0 0 1-2-1.8Z"/></svg>
+        <div class="fade"><h4>${escapeHtml(c.title)}</h4><small>removed ${c.removedAt}</small></div>
+        <div class="cabinet-actions">
+          <button class="btn-ghost cab-restore" data-id="${c.id}">Restore</button>
+          <button class="btn-ghost cab-forget" data-id="${c.id}">Forget Forever</button>
+        </div>
+      </div>`).join('');
+  }
+  document.getElementById('cabinetCount').textContent = cabinetItems.length;
+}
+refreshCabinet();
+document.getElementById('cabinetList').addEventListener('click', (e)=>{
+  const r=e.target.closest('.cab-restore');
+  if(r){ restoreMemory(+r.dataset.id); return; }
+  const f=e.target.closest('.cab-forget');
+  if(f){ forgetForever(+f.dataset.id); return; }
+});
+
+/* ============================================================
+   DELETE / RESTORE / FAVORITE
+   ============================================================ */
+function deleteMemory(id){
+  const idx=memories.findIndex(m=>m.id===id);
+  if(idx===-1) return;
+  const [m]=memories.splice(idx,1);
+  m.removedAt='Just now';
+  cabinetItems.unshift(m);
+  refreshMemoryViews();
+  refreshCabinet();
+  if(document.getElementById('memoryModal').classList.contains('show')) document.getElementById('memoryModal').classList.remove('show');
+  showToast('Sent to the Vanishing Cabinet.');
+}
+function restoreMemory(id){
+  const idx=cabinetItems.findIndex(c=>c.id===id);
+  if(idx===-1) return;
+  const [m]=cabinetItems.splice(idx,1);
+  delete m.removedAt;
+  memories.unshift(m);
+  refreshMemoryViews(m.title);
+  refreshCabinet();
+  showToast('Restored from the Vanishing Cabinet.');
+}
+function forgetForever(id){
+  const idx=cabinetItems.findIndex(c=>c.id===id);
+  if(idx===-1) return;
+  cabinetItems.splice(idx,1);
+  refreshCabinet();
+  showToast('Gone. Truly gone this time.');
+}
+function toggleFavorite(id){
+  const m=findMemory(id);
+  if(!m) return;
+  m.fav=!m.fav;
+  refreshMemoryViews();
+  if(document.getElementById('memoryModal').classList.contains('show') && currentMemoryId===id) updateMemFavBtn(m);
+  showToast(m.fav ? 'Guarded now by your Patronus.' : 'Removed from Patronus Favorites.');
+}
+
+/* ============================================================
+   DETAIL MODALS: Memory / Vault / Day / Artifact
+   ============================================================ */
+const memoryModal=document.getElementById('memoryModal');
+let currentMemoryId=null;
+function openMemoryModal(id){
+  const m=findMemory(id);
+  if(!m){ showToast('That memory rests in the Vanishing Cabinet.'); return; }
+  currentMemoryId=id;
+  document.getElementById('memDetailTitle').textContent=m.title;
+  document.getElementById('memDetailMeta').innerHTML =
+    `<span class="tag">${m.date}</span>` +
+    m.tags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('') +
+    (m.vault?`<span class="tag">${escapeHtml(m.vault)}</span>`:'');
+  document.getElementById('memDetailBody').textContent=m.excerpt;
+  updateMemFavBtn(m);
+  memoryModal.classList.add('show');
+}
+function updateMemFavBtn(m){
+  const btn=document.getElementById('memDetailFav');
+  btn.textContent = m.fav ? '❤' : '♡';
+  btn.classList.toggle('active', m.fav);
+  btn.title = m.fav ? 'Remove from Patronus Favorites' : 'Add to Patronus Favorites';
+}
+document.getElementById('memDetailFav').addEventListener('click', ()=>{ if(currentMemoryId!=null) toggleFavorite(currentMemoryId); });
+document.getElementById('memDetailDelete').addEventListener('click', ()=>{ if(currentMemoryId!=null) deleteMemory(currentMemoryId); });
+document.getElementById('memDetailClose').addEventListener('click', ()=>memoryModal.classList.remove('show'));
+memoryModal.addEventListener('click', (e)=>{ if(e.target===memoryModal) memoryModal.classList.remove('show'); });
+
+const vaultModal=document.getElementById('vaultModal');
+function openVaultModal(id){
+  const v=vaults.find(x=>x.id===id);
+  if(!v) return;
+  document.getElementById('vaultDetailTitle').textContent=v.name;
+  document.getElementById('vaultDetailDesc').textContent=v.desc;
+  const list=memories.filter(m=>m.vault===v.name);
+  const listEl=document.getElementById('vaultDetailList');
+  listEl.innerHTML = list.length
+    ? list.map(m=>`<div class="vault-memory-item" data-id="${m.id}">${escapeHtml(m.title)}</div>`).join('')
+    : '<div class="ghost-note" style="margin-top:0;">No memories kept here yet.</div>';
+  vaultModal.classList.add('show');
+}
+document.getElementById('vaultDetailList').addEventListener('click', (e)=>{
+  const item=e.target.closest('.vault-memory-item');
+  if(!item) return;
+  vaultModal.classList.remove('show');
+  openMemoryModal(+item.dataset.id);
+});
+document.getElementById('vaultDetailClose').addEventListener('click', ()=>vaultModal.classList.remove('show'));
+vaultModal.addEventListener('click', (e)=>{ if(e.target===vaultModal) vaultModal.classList.remove('show'); });
+
+const dayModal=document.getElementById('dayModal');
+function openDayModal(d){
+  document.getElementById('dayDetailTitle').textContent = `${d.day}, ${d.date}`;
+  document.getElementById('dayDetailMeta').innerHTML = `<span class="tag">Daily Pensieve</span>`;
+  document.getElementById('dayDetailBody').textContent = d.content;
+  dayModal.classList.add('show');
+}
+document.getElementById('dayDetailClose').addEventListener('click', ()=>dayModal.classList.remove('show'));
+dayModal.addEventListener('click', (e)=>{ if(e.target===dayModal) dayModal.classList.remove('show'); });
+
+const artifactModal=document.getElementById('artifactModal');
+function openArtifactModal(id){
+  const a=artifacts.find(x=>x.id===id);
+  if(!a) return;
+  document.getElementById('artDetailTitle').textContent=a.title;
+  document.getElementById('artDetailMeta').innerHTML = `<span class="tag">${escapeHtml(a.type)}</span><span class="tag">${a.size}</span>`;
+  document.getElementById('artDetailLinked').textContent=a.linkedTitle;
+  artifactModal.dataset.currentId=id;
+  artifactModal.classList.add('show');
+}
+document.getElementById('artDetailClose').addEventListener('click', ()=>artifactModal.classList.remove('show'));
+artifactModal.addEventListener('click', (e)=>{ if(e.target===artifactModal) artifactModal.classList.remove('show'); });
+document.getElementById('artDetailDownload').addEventListener('click', ()=>{
+  downloadArtifact(+artifactModal.dataset.currentId);
+});
+function downloadArtifact(id){
+  const a=artifacts.find(x=>x.id===id);
+  if(!a) return;
+  const body = `The Pensieve — Magical Artifact\n\nName: ${a.title}\nType: ${a.type}\nSize: ${a.size}\nLinked Memory: ${a.linkedTitle}\n\nThis is a demo artifact conjured by The Pensieve prototype — a stand-in for the real file.`;
+  const blob=new Blob([body], {type:'text/plain'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download = a.title.replace(/\.[^.]+$/, '') + '.txt';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1500);
+  showToast('An owl carries your artifact earthward.');
+}
+
+/* ============================================================
+   MEMORY WEB (drag + ripple + tooltip)
+   ============================================================ */
+function renderWeb(){
+  const linksLayer=document.getElementById('linksLayer');
+  const orbsLayer=document.getElementById('orbsLayer');
+  const tooltip=document.getElementById('webTooltip');
+  const wrap=document.getElementById('webWrap');
+  const nodeMap={};
+  webNodes.forEach(n=>nodeMap[n.id]=n);
+
+  function drawLinks(){
+    linksLayer.innerHTML = webLinks.map(([a,b])=>{
+      const A=nodeMap[a], B=nodeMap[b];
+      return `<line class="web-link" data-a="${a}" data-b="${b}" x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>`;
+    }).join('');
+  }
+  drawLinks();
+
+  orbsLayer.innerHTML = webNodes.map(n=>`
+    <g class="orb" data-id="${n.id}" transform="translate(${n.x},${n.y})">
+      <circle class="ring" r="22"/>
+      <circle class="core" r="15"/>
+      <text y="34">${n.label}</text>
+    </g>`).join('');
+
+  let dragging=null, dragStart=null;
+  const svg=document.getElementById('webSvg');
+
+  function svgPoint(evt){
+    const pt=svg.createSVGPoint();
+    const t = evt.touches ? evt.touches[0] : evt;
+    pt.x=t.clientX; pt.y=t.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  orbsLayer.querySelectorAll('.orb').forEach(g=>{
+    const id=+g.dataset.id;
+    g.addEventListener('mouseenter', (e)=>{
+      const m=findMemory(id);
+      tooltip.textContent = m ? m.excerpt : 'This memory has been sent to the Vanishing Cabinet.';
+      tooltip.classList.add('show');
+    });
+    g.addEventListener('mousemove', (e)=>{
+      const r=wrap.getBoundingClientRect();
+      tooltip.style.left=(e.clientX-r.left+16)+'px';
+      tooltip.style.top=(e.clientY-r.top+8)+'px';
+    });
+    g.addEventListener('mouseleave', ()=>tooltip.classList.remove('show'));
+    g.addEventListener('mousedown', (e)=>{
+      dragging=id;
+      dragStart={x:e.clientX, y:e.clientY, moved:false};
+      ripple(nodeMap[id].x, nodeMap[id].y);
+    });
+  });
+
+  svg.addEventListener('mousemove', (e)=>{
+    if(dragging==null) return;
+    if(dragStart){
+      const dx=e.clientX-dragStart.x, dy=e.clientY-dragStart.y;
+      if(Math.sqrt(dx*dx+dy*dy)>4) dragStart.moved=true;
+    }
+    const p=svgPoint(e);
+    nodeMap[dragging].x=p.x; nodeMap[dragging].y=p.y;
+    orbsLayer.querySelector(`.orb[data-id="${dragging}"]`).setAttribute('transform', `translate(${p.x},${p.y})`);
+    drawLinks();
+  });
+  window.addEventListener('mouseup', ()=>{
+    if(dragging!=null && dragStart && !dragStart.moved){
+      openMemoryModal(dragging);
+    }
+    dragging=null; dragStart=null;
+  });
+
+  function ripple(x,y){
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',15);
+    c.setAttribute('fill','none'); c.setAttribute('stroke','rgba(150,190,240,.6)'); c.setAttribute('stroke-width','1.5');
+    c.style.animation='rippleGrow 1.1s ease-out forwards';
+    svg.appendChild(c);
+    setTimeout(()=>c.remove(),1100);
+  }
+  const style=document.createElement('style');
+  style.textContent='@keyframes rippleGrow{to{r:70; opacity:0; stroke-width:.2;}}';
+  document.head.appendChild(style);
+
+  // gentle ambient drift when idle
+  setInterval(()=>{
+    if(dragging!=null) return;
+    webNodes.forEach(n=>{
+      n.x += (Math.random()-.5)*1.4;
+      n.y += (Math.random()-.5)*1.4;
+      const g=orbsLayer.querySelector(`.orb[data-id="${n.id}"]`);
+      if(g) g.setAttribute('transform', `translate(${n.x},${n.y})`);
+    });
+    drawLinks();
+  }, 1800);
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+const viewTitles = {
+  memories:"Your Memories", vaults:"Memory Vaults", favorites:"Patronus Favorites",
+  journal:"Daily Pensieve", web:"The Memory Web", artifacts:"Magical Artifacts",
+  profile:"Profile", settings:"Settings", cabinet:"Vanishing Cabinet"
+};
+let webRendered=false;
+function switchView(name){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.view===name));
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active', v.id==='view-'+name));
+  document.getElementById('viewTitle').textContent = viewTitles[name];
+  document.getElementById('crumb').textContent = 'The Pensieve / ' + viewTitles[name];
+  if(name==='web' && !webRendered){ renderWeb(); webRendered=true; }
+  if(window.innerWidth<=900) document.getElementById('sidebar').classList.remove('open');
+}
+document.querySelectorAll('.nav-item[data-view]').forEach(item=>{
+  item.addEventListener('click', ()=>switchView(item.dataset.view));
+});
+
+function renderAll(){ /* placeholder for future lazy render hooks */ }
+
+/* mobile sidebar */
+document.getElementById('menuBtn').addEventListener('click', ()=>document.getElementById('sidebar').classList.toggle('open'));
+function checkMobile(){
+  document.getElementById('menuBtn').style.display = window.innerWidth<=900 ? 'flex' : 'none';
+}
+checkMobile(); window.addEventListener('resize', checkMobile);
+
+/* ============================================================
+   SETTINGS SWITCHES
+   ============================================================ */
+document.querySelectorAll('[data-toggle]').forEach(sw=>{
+  sw.addEventListener('click', ()=>sw.classList.toggle('on'));
+});
+document.querySelectorAll('.house-swatch').forEach(sw=>{
+  sw.addEventListener('click', ()=>{
+    document.querySelectorAll('.house-swatch').forEach(s=>s.classList.remove('active'));
+    sw.classList.add('active');
+    showToast('House theme changed.');
+  });
+});
+
+/* ---- Theme: Lumos (light) / Nox (dark) ---- */
+function setTheme(light){
+  document.documentElement.classList.toggle('light-theme', light);
+  document.getElementById('themeSwitch').classList.toggle('on', light);
+}
+document.getElementById('themeSwitch').addEventListener('click', ()=>{
+  const goingLight = !document.documentElement.classList.contains('light-theme');
+  setTheme(goingLight);
+  showToast(goingLight ? 'Lumos! The study brightens.' : 'Nox. The candles dim.');
+});
+
+/* ---- Magic Intensity: ambient particles & glow ---- */
+function applyIntensity(val){
+  const t = Math.max(0, Math.min(100, val)) / 100;
+  document.querySelectorAll('.fog-layer').forEach(f=>{ f.style.opacity = (0.5*t).toFixed(2); });
+  document.querySelectorAll('.candle').forEach(c=>{ c.style.opacity = (0.2 + 0.8*t).toFixed(2); });
+}
+const intensitySliderEl=document.getElementById('intensitySlider');
+intensitySliderEl.addEventListener('input', (e)=>applyIntensity(+e.target.value));
+applyIntensity(+intensitySliderEl.value);
+
+/* ---- Animations on/off ---- */
+document.getElementById('animationsSwitch').addEventListener('click', function(){
+  this.classList.toggle('on');
+  const enabled=this.classList.contains('on');
+  document.documentElement.classList.toggle('no-animations', !enabled);
+  showToast(enabled ? 'The castle stirs again.' : 'The castle holds still.');
+});
+
+/* ============================================================
+   ACCIO SEARCH
+   ============================================================ */
+const accioOverlay=document.getElementById('accioOverlay');
+const accioInput=document.getElementById('accioInput');
+const accioResults=document.getElementById('accioResults');
+
+function openAccio(){
+  accioOverlay.classList.add('show');
+  accioInput.value=''; accioResults.innerHTML='';
+  setTimeout(()=>accioInput.focus(), 50);
+}
+function closeAccio(){ accioOverlay.classList.remove('show'); }
+
+document.getElementById('accioTrigger').addEventListener('click', openAccio);
+accioOverlay.addEventListener('click', (e)=>{ if(e.target===accioOverlay) closeAccio(); });
+document.addEventListener('keydown', (e)=>{
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k'){ e.preventDefault(); openAccio(); }
+  if(e.key==='Escape') closeAccio();
+});
+
+let accioTimer=null;
+accioInput.addEventListener('input', ()=>{
+  clearTimeout(accioTimer);
+  const q=accioInput.value.trim().toLowerCase();
+  if(!q){ accioResults.innerHTML=''; return; }
+  accioTimer=setTimeout(()=>{
+    const all=[...memories.map(m=>({label:m.title,path:'Memories'})),
+               ...vaults.map(v=>({label:v.name,path:'Memory Vault'})),
+               ...artifacts.map(a=>({label:a.title,path:'Magical Artifacts'}))];
+    const matches=all.filter(x=>x.label.toLowerCase().includes(q)).slice(0,6);
+    if(matches.length===0){
+      accioResults.innerHTML='<div class="accio-empty">Nothing answers to that summons...</div>';
+      return;
+    }
+    accioResults.innerHTML = matches.map((m,i)=>`
+      <div class="accio-result" style="animation-delay:${i*70}ms">
+        <span class="icon">✦</span>${m.label}<span class="path">${m.path}</span>
+      </div>`).join('');
+  }, 260);
+});
+
+/* ============================================================
+   OWL DISPATCH MODAL
+   ============================================================ */
+const dispatchModal=document.getElementById('dispatchModal');
+document.getElementById('dispatchBtn').addEventListener('click', ()=>dispatchModal.classList.add('show'));
+document.getElementById('dispatchCancel').addEventListener('click', ()=>dispatchModal.classList.remove('show'));
+dispatchModal.addEventListener('click', (e)=>{ if(e.target===dispatchModal) dispatchModal.classList.remove('show'); });
+document.querySelectorAll('.format-opt').forEach(o=>{
+  o.addEventListener('click', ()=>{
+    document.querySelectorAll('.format-opt').forEach(x=>x.classList.remove('sel'));
+    o.classList.add('sel');
+  });
+});
+document.getElementById('dispatchSend').addEventListener('click', ()=>{
+  dispatchModal.classList.remove('show');
+  showToast('An owl has taken flight with your memory.');
+});
+
+/* ============================================================
+   NEW MEMORY COMPOSER
+   ============================================================ */
+const composeModal=document.getElementById('composeModal');
+const composeTitle=document.getElementById('composeTitle');
+const composeContent=document.getElementById('composeContent');
+const composeTags=document.getElementById('composeTags');
+
+function openCompose(){
+  composeModal.classList.add('show');
+  composeTitle.value=''; composeContent.value=''; composeTags.value='';
+  setTimeout(()=>composeTitle.focus(), 60);
+}
+function closeCompose(){ composeModal.classList.remove('show'); }
+
+composeTitle.addEventListener('input', ()=>{ composeTitle.style.borderColor=''; });
+document.getElementById('newMemoryBtn').addEventListener('click', openCompose);
+document.getElementById('newMemoryFab').addEventListener('click', openCompose);
+document.getElementById('composeCancel').addEventListener('click', closeCompose);
+composeModal.addEventListener('click', (e)=>{ if(e.target===composeModal) closeCompose(); });
+
+document.getElementById('composeSave').addEventListener('click', (e)=>{
+  const title=composeTitle.value.trim();
+  const content=composeContent.value.trim();
+  if(!title){
+    composeTitle.style.borderColor='#8a2e2e';
+    composeTitle.focus();
+    showToast('Even a memory needs a name.');
+    return;
+  }
+  const tags = composeTags.value.split(',').map(t=>t.trim()).filter(Boolean);
+  const newMemory = {
+    id: nextMemoryId++,
+    title,
+    excerpt: content || "A memory stored without words — sometimes a feeling is enough.",
+    tags: tags.length ? tags : ['untagged'],
+    date: "Just now",
+    fav:false,
+    vault:null
+  };
+  memories.unshift(newMemory);
+
+  // ink blot burst at the seal button
+  const rect=e.target.getBoundingClientRect();
+  const blot=document.createElement('div');
+  blot.className='ink-blot';
+  blot.style.left=(rect.left-10)+'px';
+  blot.style.top=(rect.top-10)+'px';
+  blot.style.width=blot.style.height='60px';
+  document.body.appendChild(blot);
+  setTimeout(()=>blot.remove(), 950);
+
+  closeCompose();
+  switchView('memories');
+  refreshMemoryViews(title);
+  showToast('The ink has dried. Memory stored.');
+});
+
+/* ============================================================
+   TOAST
+   ============================================================ */
+let toastTimer=null;
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'), 3200);
+}
+
+/* ============================================================
+   EASTER EGGS: typed phrases
+   ============================================================ */
+let typedBuffer='';
+window.addEventListener('keydown', (e)=>{
+  if(e.key.length>1) return;
+  typedBuffer=(typedBuffer+e.key).slice(-20).toLowerCase();
+  if(typedBuffer.includes('lumos')){ setTheme(true); showToast('Lumos! The study brightens.'); typedBuffer=''; }
+  if(typedBuffer.includes('nox')){ setTheme(false); showToast('Nox. The candles dim.'); typedBuffer=''; }
+  if(typedBuffer.includes('mischief managed')){ showToast('Mischief Managed.'); typedBuffer=''; }
+});
+
+/* floating candles inside the app shell */
+(function placeCandles(){
+  const spots=[[3,6],[97,10],[50,4],[8,70],[92,60]];
+  spots.forEach(([x,y],i)=>{
+    const c=document.createElement('div');
+    c.className='candle';
+    c.style.left=x+'%'; c.style.top=y+'%'; c.style.position='fixed'; c.style.animationDelay=(i*.4)+'s'; c.style.zIndex=1;
+    document.body.appendChild(c);
+  });
+})();
+</script>
+</body>
+</html>
